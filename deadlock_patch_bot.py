@@ -6,6 +6,7 @@ and sends them through a channel webhook. Standard library only.
 
     python deadlock_patch_bot.py                 check for new posts and send them
     python deadlock_patch_bot.py --list          show recent official posts
+    python deadlock_patch_bot.py --timing        show which days and hours Valve usually posts
     python deadlock_patch_bot.py --post GID      send one specific post
     python deadlock_patch_bot.py --latest-major  send the most recent major update
     add --dry-run to any of these to preview in the console instead of sending
@@ -82,7 +83,7 @@ def hero_label(name: str) -> str:
 
 # Stats where a bigger number is worse for whoever owns the hero/item.
 BAD_STAT = re.compile(
-    r"cooldown|cast time|cast delay|delay|cost|price|reload|wind ?up|lockout|penalty|"
+    r"cooldown|cast time|cast delay|delay|cost|price|reload (time|duration)|wind ?up|lockout|penalty|"
     r"recovery|recoil|spread|charge time|channel time|arm time|deploy time|"
     r"self damage|backswing|stamina (cost|usage)", re.I)
 UP_WORDS = r"increased|improved|raised|buffed"
@@ -127,12 +128,12 @@ def load_config() -> dict:
     return cfg
 
 
-def load_webhook() -> str:
-    url = os.environ.get("DISCORD_WEBHOOK_URL", "")
+def load_webhook(name: str = "DISCORD_WEBHOOK_URL") -> str:
+    url = os.environ.get(name, "")
     if not url and ENV_PATH.exists():
         for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
             key, _, val = line.partition("=")
-            if key.strip() == "DISCORD_WEBHOOK_URL":
+            if key.strip() == name:
                 url = val.strip().strip('"').strip("'")
     return url
 
@@ -786,6 +787,21 @@ def cmd_list(posts: list[dict]) -> None:
         print(f"{dt.datetime.fromtimestamp(p['date']):%Y-%m-%d}  {kind}  {p['gid']}  {p['title']}")
 
 
+def cmd_timing(posts: list[dict]) -> None:
+    """Show when Valve has historically published, in this PC's local time."""
+    times = [dt.datetime.fromtimestamp(p["date"]) for p in posts]
+    print(f"{len(times)} official posts, {min(times):%Y-%m-%d} to {max(times):%Y-%m-%d} (local time)\n")
+    print("By day of week")
+    for i, day in enumerate(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")):
+        n = sum(1 for t in times if t.weekday() == i)
+        print(f"  {day}  {n:>2}  {'#' * n}")
+    print("\nBy hour of day")
+    for hour in range(min(t.hour for t in times), max(t.hour for t in times) + 1):
+        n = sum(1 for t in times if t.hour == hour)
+        print(f"  {hour:02d}:00  {n:>2}  {'#' * n}")
+    print(f"\nEarliest {min(t.time() for t in times):%H:%M}, latest {max(t.time() for t in times):%H:%M}")
+
+
 def cmd_check(cfg: dict, webhook: str, dry_run: bool) -> None:
     state = load_json(STATE_PATH, {})
     first_run = "posts" not in state
@@ -829,6 +845,8 @@ def main() -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="Post Deadlock update summaries to Discord.")
     ap.add_argument("--list", action="store_true", help="show recent official posts and exit")
+    ap.add_argument("--timing", action="store_true",
+                    help="show which days and hours Valve usually posts")
     ap.add_argument("--post", metavar="GID", help="send one post by its id (see --list)")
     ap.add_argument("--latest-major", action="store_true", help="send the most recent major update")
     ap.add_argument("--latest-notes", action="store_true", help="send the most recent patch notes")
@@ -838,6 +856,9 @@ def main() -> int:
     cfg, webhook = load_config(), load_webhook()
     if args.list:
         cmd_list(fetch_posts(40))
+        return 0
+    if args.timing:
+        cmd_timing(fetch_posts(100))
         return 0
     if not webhook and not args.dry_run:
         print("No webhook set. Put DISCORD_WEBHOOK_URL=... in the .env file next to this "

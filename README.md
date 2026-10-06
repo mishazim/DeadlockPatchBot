@@ -31,17 +31,28 @@ full notes is always included.
    python deadlock_patch_bot.py
    ```
 
-4. Schedule it to run every 15 minutes (PowerShell):
+4. Schedule it (PowerShell). This checks four times a day, at 12:00, 17:00, 20:00
+   and 22:00:
 
    ```powershell
    $py = (Get-Command pythonw).Source
    $action = New-ScheduledTaskAction -Execute $py -Argument "deadlock_patch_bot.py" -WorkingDirectory (Get-Location).Path
-   $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 15)
-   Register-ScheduledTask -TaskName "DeadlockPatchBot" -Action $action -Trigger $trigger
+   $triggers = "12:00", "17:00", "20:00", "22:00" | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ }
+   Register-ScheduledTask -TaskName "DeadlockPatchBot" -Action $action -Trigger $triggers
    ```
 
 The bot only runs while this PC is on. Anything published while it was off is
 posted on the next run.
+
+### Why those hours
+
+Valve posts in the afternoon and evening, US Eastern time. Of the 40 official
+posts from October 2024 to October 2026, every one landed between 12:28 and
+20:59 Eastern, and 28 of them between 15:00 and 18:00. Every day of the week
+has had posts, so the schedule runs daily. The four check times cover that
+window and match when the channel is actually read; a post waits at most until
+the next check. Run `python deadlock_patch_bot.py --timing` to see the current
+numbers and adjust the times if the pattern shifts.
 
 ## Commands
 
@@ -49,12 +60,60 @@ posted on the next run.
 | --- | --- |
 | `python deadlock_patch_bot.py` | Check for new posts and send them |
 | `python deadlock_patch_bot.py --list` | Show recent official posts and their ids |
+| `python deadlock_patch_bot.py --timing` | Show which days and hours Valve usually posts |
 | `python deadlock_patch_bot.py --latest-major` | Send the most recent major update |
 | `python deadlock_patch_bot.py --latest-notes` | Send the most recent patch notes |
 | `python deadlock_patch_bot.py --post GID` | Send one specific post |
 
 Add `--dry-run` to any command to print the messages (and save them to
 `preview.md`) instead of sending them.
+
+## Overwatch
+
+`overwatch_patch_bot.py` does the same job for Overwatch and posts to its own
+channel. It shares the formatting and Discord code in `deadlock_patch_bot.py`.
+
+- **Source:** Blizzard's official patch notes page
+  (https://overwatch.blizzard.com/en-us/news/patch-notes/). The Steam feed for
+  Overwatch is mostly marketing and leaves out hotfix notes.
+- **Webhook:** `OVERWATCH_WEBHOOK_URL=` in `.env`.
+- **State:** `overwatch_state.json`.
+
+| Command | What it does |
+| --- | --- |
+| `python overwatch_patch_bot.py` | Check for new patches and send them |
+| `python overwatch_patch_bot.py --list` | Show the patches on the current page |
+| `python overwatch_patch_bot.py --latest` | Send the most recent patch |
+| `python overwatch_patch_bot.py --post patch-2026-10-06` | Send one specific patch |
+| `python overwatch_patch_bot.py --timing` | Show which weekdays patches land on |
+
+Posts follow the page's own sections (season content, general, competitive,
+heroes by role, Stadium, maps, bug fixes). Hero entries include a one-line
+developer comment when Blizzard gives one. Hit-volume changes are listed without
+buff/nerf tags.
+
+Schedule (13 checks a week): weekdays at 14:30 and 18:00, an extra 21:00 check
+on Tuesday and Thursday, and a Saturday 12:00 catch-up for late-Friday hotfixes.
+
+```powershell
+$action = New-ScheduledTaskAction -Execute (Get-Command pythonw).Source -Argument "overwatch_patch_bot.py" -WorkingDirectory (Get-Location).Path
+$weekdays = "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"
+$triggers = @(
+  (New-ScheduledTaskTrigger -Weekly -DaysOfWeek $weekdays -At "14:30"),
+  (New-ScheduledTaskTrigger -Weekly -DaysOfWeek $weekdays -At "18:00"),
+  (New-ScheduledTaskTrigger -Weekly -DaysOfWeek "Tuesday", "Thursday" -At "21:00"),
+  (New-ScheduledTaskTrigger -Weekly -DaysOfWeek "Saturday" -At "12:00")
+)
+Register-ScheduledTask -TaskName "OverwatchPatchBot" -Action $action -Trigger $triggers
+```
+
+Why: patches average about one a week, and of 112 patches from October 2024 to October 2026, none landed on a weekend
+(Tue 47, Thu 27, Wed 16, Fri 15, Mon 7). Blizzard's page gives dates only; the
+14 patch-note threads on the official forum were posted between 12:01 and 17:07
+Eastern, 11 of them between 12:59 and 14:12.
+
+Settings in `config.json`: `overwatch_bot_name`, `overwatch_mention`,
+`overwatch_hero_emoji` (same shape as `hero_emoji`).
 
 ## Edited posts
 
