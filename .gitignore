@@ -1,0 +1,5 @@
+.env
+state.json
+bot.log
+preview.md
+__pycache__/
