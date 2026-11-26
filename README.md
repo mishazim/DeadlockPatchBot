@@ -31,13 +31,13 @@ full notes is always included.
    python deadlock_patch_bot.py
    ```
 
-4. Schedule it (PowerShell). This checks four times a day, at 12:00, 17:00, 20:00
+4. Schedule it (PowerShell). This checks five times a day, at 12:00, 13:00, 17:00, 20:00
    and 22:00:
 
    ```powershell
    $py = (Get-Command pythonw).Source
    $action = New-ScheduledTaskAction -Execute $py -Argument "deadlock_patch_bot.py" -WorkingDirectory (Get-Location).Path
-   $triggers = "12:00", "17:00", "20:00", "22:00" | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ }
+   $triggers = "12:00", "13:00", "17:00", "20:00", "22:00" | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ }
    Register-ScheduledTask -TaskName "DeadlockPatchBot" -Action $action -Trigger $triggers
    ```
 
@@ -49,7 +49,7 @@ posted on the next run.
 Valve posts in the afternoon and evening, US Eastern time. Of the 40 official
 posts from October 2024 to October 2026, every one landed between 12:28 and
 20:59 Eastern, and 28 of them between 15:00 and 18:00. Every day of the week
-has had posts, so the schedule runs daily. The four check times cover that
+has had posts, so the schedule runs daily. The five check times cover that
 window and match when the channel is actually read; a post waits at most until
 the next check. Run `python deadlock_patch_bot.py --timing` to see the current
 numbers and adjust the times if the pattern shifts.
