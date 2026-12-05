@@ -158,3 +158,13 @@ Optional. Create `config.json` next to the script with any of these:
 - `state.json` - which posts it has already seen
 - `bot.log` - one line per run
 - `preview.md` - output of the last `--dry-run`
+
+## Contributing
+
+Pull requests are welcome: bug fixes, better parsing of patch notes, new hero emojis,
+or support for other games. Open an issue first for bigger changes. Never commit a
+`.env` file or a webhook URL.
+
+## License
+
+[MIT](LICENSE)
